@@ -3,167 +3,129 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>가상 조명 카메라</title>
+    <title>가상 조명 실험실</title>
     <style>
-        body {
-            margin: 0;
-            padding: 0;
-            background-color: #111;
-            color: white;
-            font-family: 'Malgun Gothic', sans-serif;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            height: 100vh;
-            overflow: hidden;
+        /* 화면 가득 채우기 설정 */
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            overflow: hidden; background-color: #000;
+            font-family: sans-serif;
         }
-        h2 {
-            margin: 15px 0 10px 0;
-            font-size: 1.2rem;
-            text-align: center;
+        /* 카메라 캔버스: 화면 전체를 덮도록 설정 */
+        #outputCanvas {
+            width: 100vw; height: 100vh;
+            object-fit: cover; /* 화면비에 맞춰 꽉 채움 */
+            display: block;
         }
-        #canvas-container {
-            flex-grow: 1;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            width: 100%;
-            overflow: hidden;
-            position: relative;
-        }
-        canvas {
-            max-width: 100%;
-            max-height: 100%;
-            object-fit: contain;
-            background-color: #000;
-        }
-        video {
-            display: none; /* 실제 비디오 요소는 숨기고 캔버스에 필터를 씌워 보여줍니다 */
-        }
+        video { display: none; }
+        /* 컨트롤 UI: 하단 플로팅 스타일 */
         #controls {
-            width: 100%;
-            padding: 15px 10px;
-            background: #222;
-            display: flex;
-            flex-wrap: wrap;
-            justify-content: center;
-            gap: 12px;
-            box-sizing: border-box;
-            border-top: 1px solid #444;
+            position: absolute; bottom: 20px; left: 50%;
+            transform: translateX(-50%);
+            display: flex; gap: 10px; padding: 15px;
+            background: rgba(0, 0, 0, 0.5); /* 반투명 배경 */
+            border-radius: 40px; backdrop-filter: blur(5px);
+            z-index: 10; max-width: 90%; overflow-x: auto;
         }
         .color-btn {
-            border: 2px solid #555;
-            border-radius: 50%;
-            width: 45px;
-            height: 45px;
-            cursor: pointer;
-            outline: none;
-            transition: transform 0.2s, border-color 0.2s;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            width: 45px; height: 45px; border-radius: 50%;
+            border: 3px solid rgba(255,255,255,0.3);
+            cursor: pointer; flex-shrink: 0; transition: 0.2s;
         }
-        .color-btn:active, .color-btn.active {
-            border-color: #fff;
-            transform: scale(1.15);
-            box-shadow: 0 0 10px rgba(255,255,255,0.5);
+        .color-btn.active {
+            border-color: #fff; transform: scale(1.2);
+            box-shadow: 0 0 15px rgba(255,255,255,0.8);
         }
-        /* 안내 메시지 */
         #msg {
-            position: absolute;
-            top: 50%;
-            text-align: center;
-            color: #aaa;
-            font-size: 0.9rem;
+            position: absolute; top: 50%; width: 100%;
+            text-align: center; color: white; z-index: 5;
         }
     </style>
 </head>
 <body>
-
-    <h2>빛의 삼원색 가상 조명</h2>
-    <div id="canvas-container">
-        <div id="msg">카메라를 불러오는 중입니다...<br>(카메라 권한을 허용해 주세요)</div>
-        <canvas id="outputCanvas"></canvas>
-    </div>
+    <div id="msg">카메라 연결 중...</div>
+    <canvas id="outputCanvas"></canvas>
     <video id="videoElement" autoplay playsinline></video>
 
     <div id="controls">
-        <button class="color-btn active" style="background-color: #FFFFFF;" data-color="255,255,255" title="백색"></button>
-        <button class="color-btn" style="background-color: #FF0000;" data-color="255,0,0" title="적색"></button>
-        <button class="color-btn" style="background-color: #00FF00;" data-color="0,255,0" title="녹색"></button>
-        <button class="color-btn" style="background-color: #0000FF;" data-color="0,0,255" title="청색"></button>
-        <button class="color-btn" style="background-color: #FFFF00;" data-color="255,255,0" title="노랑"></button>
-        <button class="color-btn" style="background-color: #FF00FF;" data-color="255,0,255" title="자홍"></button>
-        <button class="color-btn" style="background-color: #00FFFF;" data-color="0,255,255" title="청록"></button>
+        <button class="color-btn active" style="background:#fff" data-color="255,255,255"></button>
+        <button class="color-btn" style="background:red" data-color="255,0,0"></button>
+        <button class="color-btn" style="background:#0f0" data-color="0,255,0"></button>
+        <button class="color-btn" style="background:blue" data-color="0,0,255"></button>
+        <button class="color-btn" style="background:yellow" data-color="255,255,0"></button>
+        <button class="color-btn" style="background:magenta" data-color="255,0,255"></button>
+        <button class="color-btn" style="background:cyan" data-color="0,255,255"></button>
     </div>
 
     <script>
         const video = document.getElementById('videoElement');
         const canvas = document.getElementById('outputCanvas');
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        const btns = document.querySelectorAll('.color-btn');
-        const msg = document.getElementById('msg');
-
         let targetR = 255, targetG = 255, targetB = 255;
 
-        // 스마트폰 후면 카메라를 우선적으로 요청
-        async function startCamera() {
+        async function init() {
             try {
-                const stream = await navigator.mediaDevices.getUserMedia({
-                    video: { facingMode: 'environment' } 
+                const stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } 
                 });
                 video.srcObject = stream;
-                msg.style.display = 'none'; // 성공 시 안내 메시지 숨김
-            } catch (err) {
-                console.error("카메라 접근 에러:", err);
-                msg.innerHTML = "카메라를 사용할 수 없습니다.<br>브라우저의 카메라 접근 권한을 확인해주세요.";
+                document.getElementById('msg').style.display = 'none';
+            } catch (e) {
+                document.getElementById('msg').innerText = "카메라 권한이 필요합니다.";
             }
         }
 
-        // 비디오 메타데이터가 로드되면 캔버스 크기를 맞추고 프레임 처리 시작
-        video.addEventListener('loadedmetadata', () => {
-            canvas.width = video.videoWidth;
-            canvas.height = video.videoHeight;
-            requestAnimationFrame(processVideo);
-        });
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
 
-        // 캔버스에 필터를 씌워 그리는 핵심 함수
-        function processVideo() {
+        function draw() {
             if (video.readyState === video.HAVE_ENOUGH_DATA) {
-                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-                let imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-                let data = imageData.data;
-
-                // 조명 필터 논리: 원래 색상에 조명 색상 비율을 곱함
-                let rRatio = targetR / 255;
-                let gRatio = targetG / 255;
-                let bRatio = targetB / 255;
-
-                for (let i = 0; i < data.length; i += 4) {
-                    data[i]     = data[i] * rRatio;     // R
-                    data[i+1]   = data[i+1] * gRatio;   // G
-                    data[i+2]   = data[i+2] * bRatio;   // B
+                // 화면 가득 채우기 위한 계산 (Cover 로직)
+                const vRatio = video.videoWidth / video.videoHeight;
+                const cRatio = canvas.width / canvas.height;
+                let sx, sy, sw, sh;
+                
+                if (vRatio > cRatio) {
+                    sh = video.videoHeight;
+                    sw = sh * cRatio;
+                    sx = (video.videoWidth - sw) / 2;
+                    sy = 0;
+                } else {
+                    sw = video.videoWidth;
+                    sh = sw / cRatio;
+                    sx = 0;
+                    sy = (video.videoHeight - sh) / 2;
                 }
-                ctx.putImageData(imageData, 0, 0);
+
+                ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+                
+                // 필터 적용
+                const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                const d = imgData.data;
+                const rM = targetR/255, gM = targetG/255, bM = targetB/255;
+                for (let i = 0; i < d.length; i += 4) {
+                    d[i] *= rM; d[i+1] *= gM; d[i+2] *= bM;
+                }
+                ctx.putImageData(imgData, 0, 0);
             }
-            requestAnimationFrame(processVideo);
+            requestAnimationFrame(draw);
         }
 
-        // 하단 조명 버튼 이벤트 처리
-        btns.forEach(btn => {
-            btn.addEventListener('click', (e) => {
-                // 활성화 디자인 변경
-                btns.forEach(b => b.classList.remove('active'));
+        window.addEventListener('resize', resize);
+        document.querySelectorAll('.color-btn').forEach(btn => {
+            btn.onclick = (e) => {
+                document.querySelector('.active').classList.remove('active');
                 e.target.classList.add('active');
-
-                // RGB 값 업데이트
-                const colorArr = e.target.getAttribute('data-color').split(',');
-                targetR = parseInt(colorArr[0]);
-                targetG = parseInt(colorArr[1]);
-                targetB = parseInt(colorArr[2]);
-            });
+                const rgb = e.target.dataset.color.split(',');
+                [targetR, targetG, targetB] = rgb.map(Number);
+            };
         });
 
-        // 스크립트 로드 시 카메라 즉시 시작
-        startCamera();
+        resize();
+        init();
+        draw();
     </script>
 </body>
 </html>
